@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827"><title>MTG Arbitrage 2.0</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--line:#29364b;--muted:#a9b5c7;--green:#42d99a;--red:#ff7777}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 15px 32px;background:var(--bg);color:#f4f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:760px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:20px 0}.tag{color:var(--green);font-size:12px;border:1px solid #28694d;border-radius:20px;padding:6px 10px}h1{font-size:27px;margin:12px 0 4px}.muted,.hint{color:var(--muted);font-size:13px;line-height:1.5}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px;margin:14px 0}.money{font-size:32px;font-weight:800;margin:6px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat span{display:block;color:var(--muted);font-size:12px}.stat b{font-size:18px}label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}input{width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;background:#0e1726;color:white;font-size:16px}button,.filebtn{display:block;width:100%;padding:14px;border:0;border-radius:11px;background:var(--green);color:#082416;font-weight:800;text-align:center;margin-top:12px;font-size:15px}.secondary{background:#29384f;color:white}input[type=file]{display:none}.row{display:flex;gap:10px}.row>*{flex:1}.status{margin-top:12px;padding:10px;border-radius:10px;background:#0e1726;color:var(--muted);font-size:13px}.card{background:#101a2a;border:1px solid var(--line);border-radius:13px;padding:14px;margin:10px 0}.card h3{margin:0;font-size:16px}.kv{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:13px}.kv span{color:var(--muted)}.good{color:var(--green)}.bad{color:var(--red)}a{color:var(--green)}footer{font-size:11px;color:var(--muted);text-align:center;padding:18px}
+</style></head>
+<body><main>
+<div class="top"><b>✦ MTG ARBITRAGE</b><span class="tag">V2 PREVIEW</span></div>
+<h1>Obchodní přehled</h1><div class="muted">CSV analyzátor nákupních a prodejních cen</div>
+<section class="panel"><div class="muted">OBCHODNÍ KAPITÁL</div><div class="money" id="capitalView">5 000 Kč</div><div class="grid"><div class="stat"><span>Rozpočet na nákupy</span><b id="budgetView">3 500 Kč</b></div><div class="stat"><span>Načtené karty</span><b id="countView">0</b></div></div>
+<label for="capital">Celkový kapitál (Kč)</label><input id="capital" type="number" min="0" value="5000">
+<label for="budget">Rozpočet na nákupy (Kč)</label><input id="budget" type="number" min="0" value="3500">
+</section>
+<section class="panel"><b>Obchodní nastavení</b>
+<div class="row"><div><label for="fx">Kurz EUR → CZK</label><input id="fx" type="number" min="0.01" step=".01" value="25"></div><div><label for="roi">Min. ROI (%)</label><input id="roi" type="number" min="0" step=".1" value="20"></div></div>
+<div class="row"><div><label for="fee">Prodejní náklady (%)</label><input id="fee" type="number" min="0" step=".1" value="5"></div><div><label for="reserve">Rezerva (%)</label><input id="reserve" type="number" min="0" step=".1" value="7"></div></div>
+<label for="minprofit">Min. čistý zisk (Kč)</label><input id="minprofit" type="number" min="0" value="50">
+</section>
+<section class="panel"><b>1. Import nabídek z Excelu</b><p class="hint">CSV může být oddělené čárkou nebo středníkem. Podporujeme české desetinné čárky, UTF‑8 a běžné české/anglické názvy sloupců.</p>
+<label class="filebtn" for="offersFile">Vybrat CSV s nákupními nabídkami</label><input id="offersFile" type="file" accept=".csv,text/csv">
+<div class="status" id="offersStatus">Zatím nebyl načten soubor.</div>
+</section>
+<section class="panel"><b>2. Import cenového CSV (např. export Cardmarketu)</b><p class="hint">Nahraj cenový seznam s názvem karty a cenou. Ceny se spárují podle názvu karty; u různých edic nebo foilů vždy ověř shodu ručně.</p>
+<label class="filebtn" for="pricesFile">Vybrat CSV s prodejními cenami</label><input id="pricesFile" type="file" accept=".csv,text/csv">
+<div class="status" id="pricesStatus">Cenový seznam zatím nebyl načten.</div>
+<button class="secondary" id="calc">Přepočítat nabídky</button>
+</section>
+<section class="panel"><b>Výsledky</b><div class="hint">Příležitosti se řadí podle čistého ROI. Odhady nejsou zárukou prodejní ceny.</div><div id="results"><p class="muted">Nahraj CSV soubor(y).</p></div></section>
+<footer>Nejde o přímé živé API Cardmarketu. Ceny se aktualizují importem vlastního cenového CSV. Aplikace sama nenakupuje ani neprodává.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);let offers=[],prices=new Map();
+const fmt=n=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK',maximumFractionDigits:0}).format(n);
+function norm(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ')}
+function parseNum(v){if(v==null)return NaN;let s=String(v).trim().replace(/\s/g,'').replace(/[€]/g,'');if(!s)return NaN;if(s.includes(',')&&s.includes('.')){if(s.lastIndexOf(',')>s.lastIndexOf('.'))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'')}else if(s.includes(','))s=s.replace(',','.');s=s.replace(/[^0-9+-.]/g,'');return Number(s)}
+function rowsCSV(text){
+ text=text.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+ const first=(text.split('\n')[0]||'');let delim=';';if((first.match(/,/g)||[]).length>(first.match(/;/g)||[]).length)delim=',';
+ let rows=[],row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&text[i+1]==='"'&&quoted){cell+='"';i++}else if(c==='"'){quoted=!quoted}else if(c===delim&&!quoted){row.push(cell.trim());cell=''}else if(c==='\n'&&!quoted){row.push(cell.trim());if(row.some(x=>x!==''))rows.push(row);row=[];cell=''}else cell+=c}
+ row.push(cell.trim());if(row.some(x=>x!==''))rows.push(row);return rows;
+}
+function headerIndex(headers,aliases){const h=headers.map(norm);for(const a of aliases){const i=h.indexOf(norm(a));if(i>=0)return i}return -1}
+async function readCSV(file){return rowsCSV(await file.text())}
+function parseOffers(rows){
+ if(rows.length<2)throw Error('Soubor neobsahuje řádky s daty.');const h=rows[0];
+ const ni=headerIndex(h,['card_name','name','card name','název','název karty','karta']);
+ const bi=headerIndex(h,['buy_price_eur','buy_price','price','price eur','buy price','nákupní cena','nákup']);
+ const si=headerIndex(h,['shipping_eur','shipping','shipping eur','doprava','poštovné']);
+ const pi=headerIndex(h,['expected_sell_eur','sell_price_eur','sell_price','trend price','price_trend','prodejní cena','prodej']);
+ const ci=headerIndex(h,['currency','měna']);
+ if(ni<0)throw Error('Chybí sloupec s názvem karty (např. card_name nebo Název karty).');
+ if(bi<0)throw Error('Chybí sloupec s nákupní cenou (např. buy_price_eur nebo Nákupní cena).');
+ return rows.slice(1).map(r=>({name:r[ni]||'',buy:parseNum(r[bi]),ship:si<0?0:(parseNum(r[si])||0),sell:pi<0?NaN:parseNum(r[pi]),currency:ci<0?'EUR':(r[ci]||'EUR').toUpperCase(),set:r[headerIndex(h,['set','edition','edice'])]||'',condition:r[headerIndex(h,['condition','stav'])]||'',language:r[headerIndex(h,['language','jazyk'])]||'',finish:r[headerIndex(h,['finish','foil'])]||''})).filter(x=>x.name&&Number.isFinite(x.buy));
+}
+function parsePrices(rows){
+ if(rows.length<2)throw Error('Cenový soubor neobsahuje data.');const h=rows[0],ni=headerIndex(h,['card_name','name','card name','název','název karty','product name']),pi=headerIndex(h,['expected_sell_eur','sell_price_eur','sell_price','price_trend','trend price','price','prodejní cena','cena']);
+ if(ni<0||pi<0)throw Error('Cenový CSV musí obsahovat název karty a cenu (např. Name, Price).');
+ const m=new Map();rows.slice(1).forEach(r=>{const n=norm(r[ni]),p=parseNum(r[pi]);if(n&&Number.isFinite(p)&&p>0)m.set(n,p)});return m;
+}
+function calculate(){
+ const fx=Number($('fx').value)||25,fee=Number($('fee').value)||0,risk=Number($('reserve').value)||0,minroi=Number($('roi').value)||0,minprofit=Number($('minprofit').value)||0,budget=Number($('budget').value)||0;
+ const data=offers.map(o=>{const sell=Number.isFinite(o.sell)?o.sell:prices.get(norm(o.name));const buy=o.buy,ship=o.ship;const eur=(o.currency==='CZK')?1/fx:1;const cost=(buy+ship)*eur;const sellEur=Number.isFinite(sell)?sell:NaN;const net=Number.isFinite(sellEur)?sellEur*(1-(fee+risk)/100)-(buy+ship):NaN;const profit=net/eur;const roi=cost>0&&Number.isFinite(profit)?profit/cost*100:NaN;return {...o,sell:sellEur,costCzk:cost*fx,profit,roi,ok:Number.isFinite(roi)&&roi>=minroi&&profit>=minprofit&&cost*fx<=budget}});
+ $('countView').textContent=data.length;
+ $('results').innerHTML=data.length?data.sort((a,b)=>(Number.isFinite(b.roi)?b.roi:-Infinity)-(Number.isFinite(a.roi)?a.roi:-Infinity)).map(o=>'<article class="card"><h3>'+esc(o.name)+'</h3><div class="kv"><span>Nákup + doprava</span><b>'+fmt(o.costCzk)+'</b></div><div class="kv"><span>Prodejní cena (EUR)</span><b>'+(Number.isFinite(o.sell)?o.sell.toFixed(2)+' €':'nenalezena')+'</b></div><div class="kv"><span>Čistý zisk</span><b class="'+(o.profit>=0?'good':'bad')+'">'+(Number.isFinite(o.profit)?fmt(o.profit):'—')+'</b></div><div class="kv"><span>ROI</span><b>'+(Number.isFinite(o.roi)?o.roi.toFixed(1)+' %':'—')+'</b></div><div class="kv"><span>Rozpoznání</span><span>'+(o.ok?'K PROVĚŘENÍ':(!Number.isFinite(o.sell)?'Chybí prodejní cena':'Pod limitem'))+'</span></div><div class="hint">'+esc([o.set,o.condition,o.language,o.finish].filter(Boolean).join(' · '))+'</div></article>').join(''):'<p class="muted">Žádné nabídky.</p>';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('offersFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{offers=parseOffers(await readCSV(f));$('offersStatus').textContent='Načteno '+offers.length+' nákupních řádků ze souboru '+f.name+'.';calculate()}catch(err){$('offersStatus').textContent='Chyba: '+err.message}});
+$('pricesFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{prices=parsePrices(await readCSV(f));$('pricesStatus').textContent='Načteno '+prices.size+' cen ze souboru '+f.name+'.';calculate()}catch(err){$('pricesStatus').textContent='Chyba: '+err.message}});
+['capital','budget'].forEach(id=>$(id).addEventListener('input',()=>{$('capitalView').textContent=fmt(Number($('capital').value)||0);$('budgetView').textContent=fmt(Number($('budget').value)||0);}));
+$('calc').addEventListener('click',calculate);$('capital').dispatchEvent(new Event('input'));
+</script></body></html>
