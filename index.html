@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>MTG Arbitrage</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#151f30;--muted:#9aa8bc;--line:#29364b;--green:#39d98a;--red:#ff7777;--white:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 16px calc(28px + env(safe-area-inset-bottom))}
+main{max-width:720px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}.brand{font-weight:800;letter-spacing:.08em}.tag{font-size:11px;color:var(--green);border:1px solid #28694d;border-radius:20px;padding:6px 9px}
+h1{font-size:28px;margin:12px 0 4px}.sub{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+.cap{font-size:12px;color:var(--muted);letter-spacing:.08em}.money{font-size:34px;font-weight:800;margin:5px 0 12px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat span{display:block;color:var(--muted);font-size:12px}.stat b{font-size:18px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}input,select{width:100%;border:1px solid var(--line);border-radius:11px;background:#0e1726;color:var(--white);padding:13px;font-size:16px}
+button,.filebtn{display:block;width:100%;border:0;border-radius:12px;background:var(--green);color:#082416;font-weight:800;padding:14px;font-size:15px;margin-top:12px;text-align:center}
+button.secondary{background:#26354b;color:var(--white)}input[type=file]{display:none}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.notice{color:var(--muted);font-size:12px;line-height:1.5}.cards{display:grid;gap:10px}.card{background:#101a2a;border:1px solid var(--line);border-radius:14px;padding:14px}.cardhead{display:flex;justify-content:space-between;gap:10px}.card h3{margin:0;font-size:16px}.pill{font-size:11px;color:var(--green);border:1px solid #28694d;border-radius:20px;padding:5px 8px;white-space:nowrap}.kv{display:flex;justify-content:space-between;margin-top:9px;font-size:13px}.kv span{color:var(--muted)}.profit{color:var(--green);font-weight:800}.loss{color:var(--red);font-weight:800}.empty{text-align:center;color:var(--muted);padding:24px 8px}
+footer{color:var(--muted);font-size:11px;text-align:center;padding:20px 4px}
+</style>
+</head>
+<body><main>
+<div class="top"><div class="brand">✦ MTG ARBITRAGE</div><div class="tag">MOBILE v3.0</div></div>
+<h1>Obchodní přehled</h1><div class="sub">Cardmarket · analýza nákupních příležitostí</div>
+<section class="panel">
+ <div class="cap">OBCHODNÍ KAPITÁL</div><div class="money" id="capital">5 000 Kč</div>
+ <div class="stats">
+  <div class="stat"><span>Rozpočet na nákupy</span><b id="budget">3 500 Kč</b></div>
+  <div class="stat"><span>Kandidáti</span><b id="count">0</b></div>
+ </div>
+</section>
+<section class="panel">
+ <b>Obchodní nastavení</b>
+ <div class="row">
+  <div><label for="fx">Kurz EUR → CZK</label><input id="fx" type="number" value="25" min="1" step=".1"></div>
+  <div><label for="minroi">Min. ROI (%)</label><input id="minroi" type="number" value="20" min="0"></div>
+ </div>
+ <div class="row">
+  <div><label for="fee">Prodejní náklady (%)</label><input id="fee" type="number" value="5" min="0"></div>
+  <div><label for="risk">Rezerva na riziko (%)</label><input id="risk" type="number" value="7" min="0"></div>
+ </div>
+ <label for="minprofit">Min. čistý zisk (Kč)</label><input id="minprofit" type="number" value="50" min="0">
+ <button id="recalc">Přepočítat nabídky</button>
+</section>
+<section class="panel">
+ <b>Načíst nabídky</b>
+ <p class="notice">Vyber CSV soubor s nabídkami. Sloupce: card_name,buy_price_eur,shipping_eur,expected_sell_eur,language,condition,finish. Vzory najdeš v přiložené šabloně.</p>
+ <label class="filebtn" for="csvfile">Vybrat CSV z telefonu</label><input id="csvfile" type="file" accept=".csv,text/csv">
+ <button class="secondary" id="demo">Zobrazit ukázková data</button>
+ <div class="notice" id="status" aria-live="polite">Zatím nejsou načtené žádné nabídky.</div>
+</section>
+<h2 style="font-size:19px;margin:22px 2px 10px">Příležitosti</h2>
+<div class="cards" id="results"><div class="empty">Načti CSV nebo zobraz ukázková data.</div></div>
+<footer>Výpočty jsou orientační. Před nákupem ověř přesnou verzi karty, jazyk, stav, foil, dostupnost, dopravu a skutečnou prodejní cenu. Aplikace sama nenakupuje.</footer>
+</main>
+<script>
+let offers=[];
+const $=id=>document.getElementById(id);
+const fmt=n=>new Intl.NumberFormat('cs-CZ',{style:'currency',currency:'CZK',maximumFractionDigits:0}).format(n);
+function parseCSV(text){
+ const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/); if(lines.length<2)return [];
+ const parseLine=line=>{let out=[],cur='',q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out};
+ const headers=parseLine(lines[0]).map(x=>x.trim());
+ return lines.slice(1).filter(x=>x.trim()).map(line=>{let vals=parseLine(line),o={};headers.forEach((h,i)=>o[h]=(vals[i]||'').trim());return o});
+}
+function recalc(){
+ const fx=+$('fx').value||25,fee=+$('fee').value||0,risk=+$('risk').value||0,minroi=+$('minroi').value||0,minprofit=+$('minprofit').value||0;
+ const results=offers.map(o=>{let buy=+(o.buy_price_eur||0),ship=+(o.shipping_eur||0),sell=+(o.expected_sell_eur||0),cost=buy+ship,net=sell-cost-sell*fee/100-sell*risk/100,roi=cost?net/cost*100:0;return {...o,cost,net,roi,czk:cost*fx,profit:net*fx,ok:roi>=minroi&&net*fx>=minprofit}});
+ const good=results.filter(x=>x.ok).sort((a,b)=>b.roi-a.roi);
+ $('count').textContent=good.length;
+ $('results').innerHTML=results.length?results.sort((a,b)=>b.roi-a.roi).map(o=>`<article class="card"><div class="cardhead"><h3>${esc(o.card_name||'Neznámá karta')}</h3><span class="pill">${o.ok?'K PROVĚŘENÍ':'Pod limitem'}</span></div><div class="kv"><span>Nákup + doprava</span><b>${fmt(o.czk)}</b></div><div class="kv"><span>Odhad prodeje</span><b>${fmt((+(o.expected_sell_eur||0))*fx)}</b></div><div class="kv"><span>Čistý zisk po rezervách</span><b class="${o.profit>=0?'profit':'loss'}">${fmt(o.profit)}</b></div><div class="kv"><span>ROI</span><b>${o.roi.toFixed(1)} %</b></div><div class="kv"><span>Verze</span><span>${esc([o.language,o.condition,o.finish].filter(Boolean).join(' · ')||'ověřit ručně')}</span></div></article>`).join(''):'<div class="empty">Žádné nabídky. Načti CSV nebo ukázková data.</div>';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('csvfile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{offers=parseCSV(await f.text());$('status').textContent=`Načteno ${offers.length} řádků ze souboru ${f.name}.`;recalc()}catch(err){$('status').textContent='CSV se nepodařilo načíst.'}});
+$('recalc').addEventListener('click',recalc);
+$('demo').addEventListener('click',()=>{offers=[
+{card_name:'Ukázková karta A',buy_price_eur:'2.00',shipping_eur:'0.30',expected_sell_eur:'4.20',language:'EN',condition:'NM',finish:'Nonfoil'},
+{card_name:'Ukázková karta B',buy_price_eur:'8.00',shipping_eur:'0.40',expected_sell_eur:'9.00',language:'EN',condition:'EX',finish:'Foil'},
+{card_name:'Ukázková karta C',buy_price_eur:'1.00',shipping_eur:'0.20',expected_sell_eur:'1.50',language:'DE',condition:'NM',finish:'Nonfoil'}
+];$('status').textContent='Zobrazeny pouze fiktivní ukázkové nabídky.';recalc()});
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>

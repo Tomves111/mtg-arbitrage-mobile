@@ -1,0 +1,10 @@
+{
+  "name": "MTG Arbitrage",
+  "short_name": "MTG Bot",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#111827",
+  "description": "Mobilní analyzátor MTG obchodních příležitostí",
+  "icons": []
+}
